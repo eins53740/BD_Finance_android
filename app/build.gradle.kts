@@ -19,6 +19,9 @@ fun loadDotEnv(): Map<String, String> {
             if (separatorIndex <= 0) return@mapNotNull null
             val key = line.substring(0, separatorIndex).trim()
             val value = line.substring(separatorIndex + 1).trim().trim('"')
+            // KEY=${KEY}: the value lives in Bitwarden. Build through
+            // `python <.scripts>/env_secrets.py run .env -- gradlew ...`, which puts it in the environment.
+            if (value == "\${$key}") return@mapNotNull null
             key to value
         }.toMap()
 }
