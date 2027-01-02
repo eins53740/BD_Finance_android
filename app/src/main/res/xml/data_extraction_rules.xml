@@ -7,15 +7,9 @@
     <cloud-backup>
         <!-- Back up ticker watchlist stored in SharedPreferences -->
         <include domain="sharedpref" path="bd_finance_tickers.xml" />
-        <!-- Exclude the Room database cache — it's rebuilt from network -->
-        <exclude domain="database" path="stock_metrics.db" />
-        <exclude domain="database" path="stock_metrics.db-wal" />
-        <exclude domain="database" path="stock_metrics.db-shm" />
+        <!-- Only what is included is backed up, so the Room cache stays out: it's rebuilt from network -->
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="bd_finance_tickers.xml" />
-        <exclude domain="database" path="stock_metrics.db" />
-        <exclude domain="database" path="stock_metrics.db-wal" />
-        <exclude domain="database" path="stock_metrics.db-shm" />
     </device-transfer>
 </data-extraction-rules>
