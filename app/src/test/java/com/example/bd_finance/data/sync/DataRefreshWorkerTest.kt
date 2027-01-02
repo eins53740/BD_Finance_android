@@ -55,6 +55,7 @@ class DataRefreshWorkerTest {
         val repository = InMemoryRepository()
         val tickerProvider = object : TickerProvider {
             override fun tickers(): List<String> = tickers
+            override fun addTicker(ticker: String) = Unit
         }
 
         val worker = TestListenableWorkerBuilder<DataRefreshWorker>(context)
