@@ -86,7 +86,7 @@ class LargeLanguageModelClient(
         if (geminiApiKey.isBlank()) return null
         return withContext(Dispatchers.IO) {
             val url =
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=$geminiApiKey"
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$geminiApiKey"
             val body = JSONObject().apply {
                 put(
                     "contents",
