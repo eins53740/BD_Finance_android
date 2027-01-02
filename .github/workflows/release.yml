@@ -12,15 +12,16 @@ on:
         type: string
 
 env:
-  PYTHON_VERSION: "3.11"
   JAVA_VERSION: "17"
   ANDROID_COMPILE_SDK: "36"
-  ANDROID_BUILD_TOOLS: "34.0.0"
+  ANDROID_BUILD_TOOLS: "36.0.0"
 
 jobs:
   create-release:
     name: Create Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       upload_url: ${{ steps.create_release.outputs.upload_url }}
       release_id: ${{ steps.create_release.outputs.id }}
@@ -49,7 +50,6 @@ jobs:
           body: |
             ## Changes in this Release
             - Android APK builds
-            - Python package updates
             - Security improvements
             - Bug fixes and enhancements
 
@@ -65,6 +65,9 @@ jobs:
     needs: create-release
     permissions:
       contents: write
+    env:
+      # A step's `if` cannot read secrets, only env.
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
 
     steps:
       - name: Checkout code
@@ -99,38 +102,35 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          api-level: ${{ env.ANDROID_COMPILE_SDK }}
-          build-tools: ${{ env.ANDROID_BUILD_TOOLS }}
+          # Listed on purpose: the action's default asks for "tools", which Google removed.
+          packages: platform-tools platforms;android-${{ env.ANDROID_COMPILE_SDK }} build-tools;${{ env.ANDROID_BUILD_TOOLS }}
 
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      - name: Build release APK
-        run: ./gradlew assembleRelease
+      - name: Build debug and release APKs
+        run: ./gradlew assembleDebug assembleRelease
 
       - name: Sign APK (if keystore available)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: env.HAS_KEYSTORE == 'true'
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > keystore.jks
-          jarsigner -verbose -sigalg SHA1withRSA -digestalg SHA1 -keystore keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" app/build/outputs/apk/release/app-release-unsigned.apk "$ANDROID_KEY_ALIAS"
-          zipalign -v 4 app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/bd-finance-release.apk
+          TOOLS="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          OUT=app/build/outputs/apk/release
+          "$TOOLS/zipalign" -v 4 $OUT/app-release-unsigned.apk $OUT/bd-finance-release.apk
+          # Android 11+ refuses the old jarsigner (v1) signature for this target SDK.
+          "$TOOLS/apksigner" sign --ks keystore.jks --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD $OUT/bd-finance-release.apk
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
 
-      - name: Rename APK files
-        run: |
-          cd app/build/outputs/apk/release/
-          if [ -f "app-release.apk" ]; then
-            cp app-release.apk bd-finance-release.apk
-          fi
-          if [ -f "app-debug.apk" ]; then
-            cp app-debug.apk bd-finance-debug.apk
-          fi
+      - name: Name the debug APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/bd-finance-debug.apk
 
       - name: Upload Release APK
+        if: env.HAS_KEYSTORE == 'true'
         uses: actions/upload-release-asset@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -150,45 +150,10 @@ jobs:
           asset_name: bd-finance-debug.apk
           asset_content_type: application/vnd.android.package-archive
 
-  build-python:
-    name: Build Python Package
-    runs-on: ubuntu-latest
-    needs: create-release
-    permissions:
-      contents: write
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Install build dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install build twine
-
-      - name: Build Python package
-        run: |
-          python -m build
-
-      - name: Upload Python package
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ needs.create-release.outputs.upload_url }}
-          asset_path: dist/*.whl
-          asset_name: bd-finance-python.whl
-          asset_content_type: application/zip
-
   notify-release:
     name: Notify Release
     runs-on: ubuntu-latest
-    needs: [create-release, build-android, build-python]
+    needs: [create-release, build-android]
     if: always()
 
     steps:
@@ -207,9 +172,7 @@ jobs:
           echo "| Component | Status |" >> $GITHUB_STEP_SUMMARY
           echo "|-----------|--------|" >> $GITHUB_STEP_SUMMARY
           echo "| Android Build | ${{ needs.build-android.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Python Build | ${{ needs.build-python.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "### Downloads Available:" >> $GITHUB_STEP_SUMMARY
           echo "- Android APK (Release)" >> $GITHUB_STEP_SUMMARY
           echo "- Android APK (Debug)" >> $GITHUB_STEP_SUMMARY
-          echo "- Python Package (Wheel)" >> $GITHUB_STEP_SUMMARY

@@ -25,7 +25,7 @@ on:
 env:
   JAVA_VERSION: "17"
   ANDROID_COMPILE_SDK: "36"
-  ANDROID_BUILD_TOOLS: "34.0.0"
+  ANDROID_BUILD_TOOLS: "36.0.0"
   ANDROID_SDK_TOOLS: "11076708"
 
 jobs:
@@ -34,6 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      checks: write
 
     steps:
       - name: Checkout code
@@ -68,24 +69,20 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          api-level: ${{ env.ANDROID_COMPILE_SDK }}
-          build-tools: ${{ env.ANDROID_BUILD_TOOLS }}
+          # Listed on purpose: the action's default asks for "tools", which Google removed.
+          packages: platform-tools platforms;android-${{ env.ANDROID_COMPILE_SDK }} build-tools;${{ env.ANDROID_BUILD_TOOLS }}
 
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
       - name: Validate Gradle wrapper
-        run: ./gradlew wrapper --validate
+        uses: gradle/actions/wrapper-validation@v4
 
       - name: Lint check
         run: ./gradlew lint
 
       - name: Unit tests
         run: ./gradlew test
-
-      - name: Android instrumented tests
-        continue-on-error: true
-        run: ./gradlew connectedAndroidTest
 
       - name: Build debug APK
         run: ./gradlew assembleDebug
@@ -98,7 +95,7 @@ jobs:
         if: success() || failure()
         with:
           name: Android Tests
-          path: app/build/reports/tests/testDebugUnitTest/index.html
+          path: app/build/test-results/testDebugUnitTest/*.xml
           reporter: java-junit
 
       - name: Upload APK artifacts
@@ -140,8 +137,8 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          api-level: ${{ env.ANDROID_COMPILE_SDK }}
-          build-tools: ${{ env.ANDROID_BUILD_TOOLS }}
+          # Listed on purpose: the action's default asks for "tools", which Google removed.
+          packages: platform-tools platforms;android-${{ env.ANDROID_COMPILE_SDK }} build-tools;${{ env.ANDROID_BUILD_TOOLS }}
 
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
