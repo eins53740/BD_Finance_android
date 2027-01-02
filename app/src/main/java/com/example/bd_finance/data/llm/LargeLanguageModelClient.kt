@@ -38,9 +38,10 @@ class LargeLanguageModelClient(
         return withContext(Dispatchers.IO) {
             val url = "https://api.groq.com/openai/v1/chat/completions"
             val body = JSONObject().apply {
-                put("model", "llama-3.1-8b-instant")
+                put("model", "openai/gpt-oss-20b")
+                put("reasoning_effort", "low")
                 put("temperature", 0.25)
-                put("max_tokens", 600)
+                put("max_tokens", 900)
                 put(
                     "messages",
                     JSONArray().apply {
